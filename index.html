@@ -322,7 +322,7 @@ const TICK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const localToday=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
 const $=id=>document.getElementById(id);
-const VERSION="0.6.0",BETA=false;
+const VERSION="0.6.1",BETA=false;
 const S={tab:"Today",today:localToday(),day:localToday(),habits:{},logs:{},settings:{theme:"lavender",lastBackup:null,backupSnooze:null},feedback:[],uid:null,email:"",authKnown:false,signErr:"",loaded:false,slow:false,blocked:"",
   editing:null,logging:null,full:false,statHabit:"",commentHabit:"",search:"",limit:60,dirty:false,downloads:null,bar:{}};
 
@@ -846,6 +846,27 @@ async function start(){
   });
   if("serviceWorker"in navigator&&location.protocol==="https:"&&!window.Capacitor)navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
+/* ---------- Day Hunter bridge: lets the combined app read habits and tick them for finished routine steps ---------- */
+window.HH={
+  ready:()=>!!(S.uid&&S.loaded),
+  list:()=>habits().map(h=>({id:h.id,name:h.name,goalType:goalType(h),goalAmount:goalAmount(h)})),
+  isDone:(hid,day)=>isDone(hid,day),
+  summary(day){day=day||localToday();let due=0,done=0;for(const h of habits()){const st=dayState(h,doneOf(h.id),day);if(st&&st.due){due++;if(isDone(h.id,day))done++}}return{due,done,open:due-done}},
+  /* Returns what was added (so it can be undone), or "" if nothing changed. */
+  tick(hid,day,mins){
+    const h=S.habits[hid];if(!h||!S.uid||!S.loaded||isDone(hid,day))return"";
+    const t=goalType(h);let r;
+    if(t==="once"){setDone(hid,day,true);r="tick"}
+    else{const e=entryOf(hid,day),left=goalAmount(h)-(e?entrySum(e):0);const amt=t==="minutes"?(mins>0?mins:Math.max(1,left)):1;logSession(h,day,amt);r="s:"+amt}
+    render();return r;
+  },
+  untick(hid,day,what){
+    const h=S.habits[hid],e=entryOf(hid,day);if(!h||!S.uid||!e)return;
+    if(what==="tick"){if(!e.s.length)setDone(hid,day,false)}
+    else if(what&&what.startsWith("s:")){const i=e.s.lastIndexOf(+what.slice(2));if(i>=0)removeSession(h,day,i)}
+    render();
+  }
+};
 start();
 </script>
 
